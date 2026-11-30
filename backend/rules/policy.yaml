@@ -1,0 +1,48 @@
+version: "1.0.0"
+effective_date: "2026-01-01"
+
+amount_tolerance:
+  percentage: 3.0
+  absolute_max_inr: 500
+
+duplicate_detection:
+  exact_hash_match: reject
+  business_level_match: reject
+  potential_duplicate:
+    date_window_days: 7
+    amount_tolerance_pct: 5.0
+    action: review
+
+invoice_date_policy:
+  max_days_in_past: 90
+  max_days_in_future: 7
+
+vendor_policy:
+  gstin_required: false
+  unapproved_vendor: review
+  blocked_vendor: reject
+  unregistered_vendor: review
+
+po_matching:
+  require_po_reference: false
+  min_confidence_score: 0.75
+  multi_match_action: review
+
+extraction:
+  confidence_threshold: 0.70
+  low_confidence_action: review
+  critical_fields:
+    - invoice_number
+    - total_amount
+    - vendor_name
+
+file_limits:
+  max_size_mb: 25
+  allowed_types:
+    - "application/pdf"
+
+supported_currencies:
+  - INR
+  - USD
+  - EUR
+  - GBP
