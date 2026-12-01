@@ -117,3 +117,31 @@ async def test_procurement_po_and_vendor_crud():
         del_v = await client.delete("/api/v1/procurement/vendors/VEND-TEST-PROC")
         assert del_v.status_code == 200
 
+
+@pytest.mark.asyncio
+async def test_list_and_run_sample_invoice():
+    from unittest.mock import AsyncMock, patch
+
+    await init_db()
+    transport = ASGITransport(app=app)
+    with patch("backend.api.invoices.process_invoice", new=AsyncMock()):
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            list_res = await client.get("/api/v1/invoices/samples")
+            assert list_res.status_code == 200
+            samples = list_res.json()["samples"]
+            assert len(samples) >= 1
+            sample_name = samples[-1]["filename"]
+
+            pdf_res = await client.get(f"/api/v1/invoices/samples/{sample_name}/pdf")
+            assert pdf_res.status_code == 200
+            assert pdf_res.headers["content-type"] == "application/pdf"
+            assert "inline" in pdf_res.headers.get("content-disposition", "")
+
+            run_res = await client.post(f"/api/v1/invoices/samples/{sample_name}/run")
+            assert run_res.status_code == 200, run_res.text
+            pid = run_res.json()["processing_id"]
+
+            # Clean up created record
+            del_res = await client.delete(f"/api/v1/invoices/{pid}")
+            assert del_res.status_code == 200
+

@@ -1,7 +1,8 @@
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { uploadInvoice } from '../api/client'
-import { Upload, FileText, CheckCircle, AlertCircle, Loader2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { uploadInvoice, listSampleInvoices, runSampleInvoice, getSamplePDFUrl } from '../api/client'
+import { Upload, FileText, CheckCircle, AlertCircle, Loader2, Play, ExternalLink } from 'lucide-react'
 import { Card } from '../components/ui'
 import clsx from 'clsx'
 
@@ -13,6 +14,28 @@ export default function UploadPage() {
   const [result, setResult] = useState<any>(null)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [runningSample, setRunningSample] = useState<string | null>(null)
+  const [sampleError, setSampleError] = useState('')
+
+  const { data: samples, isLoading: samplesLoading } = useQuery({
+    queryKey: ['sample-invoices'],
+    queryFn: listSampleInvoices,
+  })
+
+  const handleRunSample = async (filename: string) => {
+    setRunningSample(filename)
+    setSampleError('')
+    try {
+      const res = await runSampleInvoice(filename)
+      setResult(res)
+      setState('success')
+      setTimeout(() => navigate(`/invoices/${res.processing_id}`), 1000)
+    } catch (e: any) {
+      setSampleError(e.response?.data?.detail ?? `Failed to run ${filename}`)
+    } finally {
+      setRunningSample(null)
+    }
+  }
 
   const handleFile = async (file: File) => {
     if (!file.name.endsWith('.pdf')) {
@@ -113,6 +136,79 @@ export default function UploadPage() {
             </div>
           ))}
         </div>
+      </Card>
+
+      {/* Built-in Sample Invoices for One-Click Testing */}
+      <Card className="p-6 mt-6">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-base font-semibold text-gray-900">Test with Built-in Sample Invoices</h2>
+          <span className="text-xs text-gray-400">
+            {samples?.length ?? 0} PDFs available
+          </span>
+        </div>
+        <p className="text-xs text-gray-500 mb-4">
+          Run any pre-loaded sample PDF from <span className="font-mono">sample_data/invoices/</span> directly through the pipeline without uploading a file.
+        </p>
+
+        {sampleError && (
+          <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-lg">
+            {sampleError}
+          </div>
+        )}
+
+        {samplesLoading ? (
+          <div className="text-xs text-gray-400 py-4">Loading sample PDFs…</div>
+        ) : !samples?.length ? (
+          <div className="text-xs text-gray-400 py-4">No sample PDFs found in sample_data/invoices/.</div>
+        ) : (
+          <div className="divide-y divide-gray-100 max-h-80 overflow-y-auto border border-gray-200 rounded-lg">
+            {samples.map((s) => {
+              const isRunning = runningSample === s.filename
+              return (
+                <div
+                  key={s.filename}
+                  className="flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 transition-colors"
+                >
+                  <div className="min-w-0 pr-3">
+                    <p className="text-sm font-medium text-gray-800 truncate">{s.label}</p>
+                    <p className="text-xs text-gray-400 font-mono truncate">
+                      {s.filename} · {(s.size_bytes / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={getSamplePDFUrl(s.filename)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      View
+                    </a>
+                    <button
+                      type="button"
+                      disabled={runningSample !== null || state === 'uploading'}
+                      onClick={() => handleRunSample(s.filename)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-brand-600 hover:bg-brand-700 text-white rounded-lg transition-colors disabled:opacity-50"
+                    >
+                      {isRunning ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Running…
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5" />
+                          Run Test
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </Card>
     </div>
   )

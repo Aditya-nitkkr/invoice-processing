@@ -9,6 +9,19 @@ export const uploadInvoice = async (file: File) => {
   return data
 }
 
+export const listSampleInvoices = async () => {
+  const { data } = await api.get('/invoices/samples')
+  return data.samples as Array<{ filename: string; label: string; size_bytes: number }>
+}
+
+export const runSampleInvoice = async (filename: string) => {
+  const { data } = await api.post(`/invoices/samples/${encodeURIComponent(filename)}/run`)
+  return data
+}
+
+export const getSamplePDFUrl = (filename: string) =>
+  `/api/v1/invoices/samples/${encodeURIComponent(filename)}/pdf`
+
 export const getInvoiceStatus = async (id: string) => {
   const { data } = await api.get(`/invoices/${id}/status`)
   return data

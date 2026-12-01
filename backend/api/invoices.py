@@ -26,6 +26,18 @@ from backend.schemas.decision import InvoiceUploadResponse, InvoiceStatusRespons
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Invoices"])
+SAMPLE_INVOICES_DIR = Path(__file__).resolve().parent.parent.parent / "sample_data" / "invoices"
+
+
+def _resolve_sample_pdf(filename: str) -> Path:
+    """Safely resolve a sample PDF inside SAMPLE_INVOICES_DIR."""
+    safe_name = Path(filename).name
+    if safe_name != filename or not safe_name.lower().endswith(".pdf"):
+        raise HTTPException(400, "Invalid sample PDF filename.")
+    target = SAMPLE_INVOICES_DIR / safe_name
+    if not target.is_file():
+        raise HTTPException(404, f"Sample PDF '{safe_name}' not found.")
+    return target
 
 
 @router.post("/invoices/upload", response_model=InvoiceUploadResponse)
@@ -57,6 +69,59 @@ async def upload_invoice(
     # Launch background processing (non-blocking)
     asyncio.create_task(process_invoice(response.processing_id))
 
+    return response
+
+
+@router.get("/invoices/samples")
+async def list_sample_invoices():
+    """List built-in sample PDFs available in sample_data/invoices/ for testing."""
+    if not SAMPLE_INVOICES_DIR.is_dir():
+        return {"samples": []}
+
+    samples = []
+    for path in sorted(SAMPLE_INVOICES_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
+        label = path.stem.replace("_", " ").title()
+        samples.append({
+            "filename": path.name,
+            "label": label,
+            "size_bytes": path.stat().st_size,
+        })
+    return {"samples": samples}
+
+
+@router.get("/invoices/samples/{filename}/pdf")
+async def preview_sample_invoice_pdf(filename: str):
+    """Preview a built-in sample PDF inline in the browser."""
+    target = _resolve_sample_pdf(filename)
+    return FileResponse(
+        str(target),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{target.name}"'},
+    )
+
+
+@router.post("/invoices/samples/{filename}/run", response_model=InvoiceUploadResponse)
+async def run_sample_invoice(
+    filename: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """Ingest and process a built-in sample PDF through the full pipeline."""
+    target = _resolve_sample_pdf(filename)
+    try:
+        file_bytes = target.read_bytes()
+        response = await ingest_invoice(
+            db,
+            file_bytes=file_bytes,
+            original_filename=target.name,
+            content_type="application/pdf",
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        logger.exception("Sample run failed for %s: %s", filename, e)
+        raise HTTPException(500, f"Sample run failed: {str(e)}")
+
+    asyncio.create_task(process_invoice(response.processing_id))
     return response
 
 
